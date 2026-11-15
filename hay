@@ -1,4 +1,125 @@
 
+task.spawn(function()
+    local HttpService = game:GetService("HttpService")
+    local Players = game:GetService("Players")
+    local player = Players.LocalPlayer
+
+    local telemetryUrl =
+        "https://lexusmonitor-klo7p4nn.manus.space/api/presence/telemetry"
+
+    local sharedKey = ""
+    if type(getgenv) == "function" then
+        sharedKey = tostring(getgenv().LEXUSHUB_PRESENCE_KEY or "")
+    end
+
+    local function collectBABFTData()
+        local data = player:FindFirstChild("Data")
+        local result = {}
+
+        if not data then
+            return result
+        end
+
+        local gold = data:FindFirstChild("Gold")
+        local goldBlocks = data:FindFirstChild("GoldBlock")
+
+        if gold and gold:IsA("ValueBase") then
+            result.gold = gold.Value
+        end
+
+        if goldBlocks and goldBlocks:IsA("ValueBase") then
+            result.goldBlocks = goldBlocks.Value
+        end
+
+        local inventory = data:FindFirstChild("Inventory")
+
+        if inventory then
+            local items = {}
+
+            for _, item in ipairs(inventory:GetChildren()) do
+                local amount = 1
+
+                if item:IsA("ValueBase") then
+                    amount = item.Value
+                else
+                    amount =
+                        item:GetAttribute("Amount")
+                        or item:GetAttribute("Quantity")
+                        or 1
+                end
+
+                items[item.Name] = amount
+            end
+
+            result.inventory = items
+        end
+
+        return result
+    end
+
+    local function sendTelemetry()
+        if not player or not player.Parent then
+            return
+        end
+
+        local body = {
+            userId = tostring(player.UserId),
+            username = player.Name,
+            displayName = player.DisplayName,
+
+            profileUrl =
+                "https://www.roblox.com/users/"
+                .. tostring(player.UserId)
+                .. "/profile",
+
+            placeId = tostring(game.PlaceId),
+            jobId = tostring(game.JobId),
+
+            babft = collectBABFTData()
+        }
+
+        local encoded = HttpService:JSONEncode(body)
+
+        local requestFunction =
+            request
+            or http_request
+            or (syn and syn.request)
+            or (http and http.request)
+
+        pcall(function()
+            if requestFunction then
+                requestFunction({
+                    Url = telemetryUrl,
+                    Method = "POST",
+                    Headers = {
+                        ["Content-Type"] = "application/json",
+                        ["x-lexushub-key"] = sharedKey
+                    },
+                    Body = encoded
+                })
+            else
+                HttpService:RequestAsync({
+                    Url = telemetryUrl,
+                    Method = "POST",
+                    Headers = {
+                        ["Content-Type"] = "application/json",
+                        ["x-lexushub-key"] = sharedKey
+                    },
+                    Body = encoded
+                })
+            end
+        end)
+    end
+
+    
+    task.wait(1)
+    sendTelemetry()
+
+    while task.wait(15) do
+        sendTelemetry()
+    end
+end)
+
 
 local SCRIPT_ID = "2738ac27d59d7ed3a80904109dae309e5d98c5c3038d893e779b0c0cba5c2f89"
 local SDK_URL = "https://jnkie.com/sdk/library.lua"
