@@ -24,7 +24,7 @@ end
 local function loadSavedKey()
     local saved = readKeyFile(KEY_FILE)
     if saved then return saved end
-    -- Migrate keys saved by an earlier loader inside LxBuildStorage.
+    -- Migration.
     local legacy = readKeyFile(LEGACY_KEY_FILE)
     if legacy then saveKeyToFolder(legacy); return legacy end
     return nil
