@@ -24,14 +24,23 @@ end
 local function loadSavedKey()
     local saved = readKeyFile(KEY_FILE)
     if saved then return saved end
-    -- Migration.
     local legacy = readKeyFile(LEGACY_KEY_FILE)
     if legacy then saveKeyToFolder(legacy); return legacy end
     return nil
 end
 
-local SAVED_KEY = loadSavedKey()
 local TEMPORARY_INPUT_LABEL = "FREE-PREMIUM-15 DAYS"
+local TEMPORARY_KEY_BYTES = {76, 88, 45, 45, 101, 57, 57, 53, 56, 57, 49, 97, 45, 100, 53, 50, 52, 45, 52, 54, 101, 51, 45, 98, 52, 102, 53, 45, 98, 101, 53, 50, 52, 101, 97, 102, 50, 52, 100, 51}
+local SAVED_KEY = loadSavedKey()
+if SAVED_KEY == TEMPORARY_INPUT_LABEL then SAVED_KEY = nil end
+
+local function getTemporaryKey()
+    local characters = {}
+    for _, byte in ipairs(TEMPORARY_KEY_BYTES) do
+        characters[#characters + 1] = string.char(byte)
+    end
+    return table.concat(characters)
+end
 
 local function temporaryLabelIsActive()
     local ok, utc = pcall(function() return os.date("!*t") end)
@@ -167,7 +176,6 @@ local keyPadding = Instance.new("UIPadding")
 keyPadding.PaddingLeft = UDim.new(0, 12)
 keyPadding.PaddingRight = UDim.new(0, 12)
 keyPadding.Parent = keyBox
-
 
 if SHOW_TEMPORARY_LABEL then
     task.spawn(function()
@@ -308,7 +316,7 @@ local function restoreButtons()
     loadingAttempt = false
 end
 
-local function startProtectedScript(rawKey, fromSavedKey)
+local function startProtectedScript(rawKey, fromSavedKey, isTemporaryKey)
     if loadingAttempt then return end
     local key = tostring(rawKey or ""):gsub("%s+", "")
     if key == "" then
@@ -326,7 +334,7 @@ local function startProtectedScript(rawKey, fromSavedKey)
     end
 
     loadingAttempt = true
-    local keySaved = saveKeyToFolder(key)
+    local keySaved = not isTemporaryKey and saveKeyToFolder(key) or false
     env.SCRIPT_KEY = key
     local runToken = tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 1000000)) .. "-" .. tostring(math.random(100000, 999999))
     env.LEXUSHUB_LOADER_RUN_ID = runToken
@@ -338,6 +346,8 @@ local function startProtectedScript(rawKey, fromSavedKey)
         setStatus("Checking your saved key with Jnkie...", COLORS.muted)
     elseif keySaved then
         setStatus("Key saved in the workspace root; submitting to Jnkie...", COLORS.muted)
+    elseif isTemporaryKey then
+        setStatus("Submitting the temporary access key to Jnkie...", COLORS.muted)
     else
         setStatus("Submitting to Jnkie; file storage is unavailable in this executor.", COLORS.muted)
     end
@@ -393,5 +403,12 @@ local function startProtectedScript(rawKey, fromSavedKey)
 end
 
 loadButton.Activated:Connect(function()
-    startProtectedScript(keyBox.Text, false)
+    local isTemporary = not SAVED_KEY
+        and temporaryLabelIsActive()
+        and keyBox.Text == TEMPORARY_INPUT_LABEL
+    if isTemporary then
+        startProtectedScript(getTemporaryKey(), false, true)
+    else
+        startProtectedScript(keyBox.Text, false, false)
+    end
 end)
