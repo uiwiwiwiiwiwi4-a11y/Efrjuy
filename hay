@@ -31,6 +31,16 @@ local function loadSavedKey()
 end
 
 local SAVED_KEY = loadSavedKey()
+local TEMPORARY_INPUT_LABEL = "FREE-PREMIUM-15 DAYS"
+
+local function temporaryLabelIsActive()
+    local ok, utc = pcall(function() return os.date("!*t") end)
+    if not ok or type(utc) ~= "table" then return false end
+    return utc.year < 2026
+        or (utc.year == 2026 and (utc.month < 12 or (utc.month == 12 and utc.day <= 16)))
+end
+
+local SHOW_TEMPORARY_LABEL = not SAVED_KEY and temporaryLabelIsActive()
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -147,7 +157,7 @@ keyBox.ClearTextOnFocus = false
 keyBox.Font = Enum.Font.Gotham
 keyBox.PlaceholderText = SAVED_KEY and "Saved key loaded — edit if needed" or "Paste your key here"
 keyBox.PlaceholderColor3 = COLORS.muted
-keyBox.Text = SAVED_KEY or ""
+keyBox.Text = SAVED_KEY or (SHOW_TEMPORARY_LABEL and TEMPORARY_INPUT_LABEL or "")
 keyBox.TextColor3 = COLORS.text
 keyBox.TextSize = 13
 keyBox.TextXAlignment = Enum.TextXAlignment.Left
@@ -157,6 +167,22 @@ local keyPadding = Instance.new("UIPadding")
 keyPadding.PaddingLeft = UDim.new(0, 12)
 keyPadding.PaddingRight = UDim.new(0, 12)
 keyPadding.Parent = keyBox
+
+
+if SHOW_TEMPORARY_LABEL then
+    task.spawn(function()
+        while gui and gui.Parent do
+            task.wait(30)
+            if not temporaryLabelIsActive() then
+                if keyBox and keyBox.Parent then
+                    if keyBox.Text == TEMPORARY_INPUT_LABEL then keyBox.Text = "" end
+                    keyBox.PlaceholderText = "Paste your key here"
+                end
+                return
+            end
+        end
+    end)
+end
 
 local keyLinkBox = Instance.new("TextBox")
 keyLinkBox.Name = "KeyLink"
@@ -369,4 +395,3 @@ end
 loadButton.Activated:Connect(function()
     startProtectedScript(keyBox.Text, false)
 end)
-
