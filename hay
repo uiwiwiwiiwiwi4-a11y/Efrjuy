@@ -123,6 +123,37 @@ cardStroke.Transparency = 0.12
 cardStroke.Thickness = 1
 cardStroke.Parent = card
 
+local cardScale = Instance.new("UIScale")
+cardScale.Name = "ResponsiveScale"
+cardScale.Parent = card
+
+local BASE_CARD_WIDTH = 440
+local BASE_CARD_HEIGHT = 330
+local SCREEN_MARGIN = 24
+
+local function updateCardScale()
+    local camera = workspace.CurrentCamera
+    if not camera or not card or not card.Parent then return end
+
+    local viewport = camera.ViewportSize
+    if viewport.X <= 0 or viewport.Y <= 0 then return end
+
+    local widthScale = (viewport.X - SCREEN_MARGIN) / BASE_CARD_WIDTH
+    local heightScale = (viewport.Y - SCREEN_MARGIN) / BASE_CARD_HEIGHT
+    cardScale.Scale = math.min(1, widthScale, heightScale)
+end
+
+local function watchViewport(camera)
+    if not camera then return end
+    updateCardScale()
+    camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateCardScale)
+end
+
+watchViewport(workspace.CurrentCamera)
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    watchViewport(workspace.CurrentCamera)
+end)
+
 local function label(name, text, position, size, textSize, color, font)
     local object = Instance.new("TextLabel")
     object.Name = name
