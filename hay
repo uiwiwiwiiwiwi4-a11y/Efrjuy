@@ -24,33 +24,13 @@ end
 local function loadSavedKey()
     local saved = readKeyFile(KEY_FILE)
     if saved then return saved end
+    -- Migration.
     local legacy = readKeyFile(LEGACY_KEY_FILE)
     if legacy then saveKeyToFolder(legacy); return legacy end
     return nil
 end
 
-local TEMPORARY_INPUT_LABEL = "jan-1-2027"
-local TEMPORARY_KEY_BYTES = {76, 88, 45, 45, 101, 57, 57, 53, 56, 57, 49, 97, 45, 100, 53, 50, 52, 45, 52, 54, 101, 51, 45, 98, 52, 102, 53, 45, 98, 101, 53, 50, 52, 101, 97, 102, 50, 52, 100, 51}
-local function getTemporaryKey()
-    local characters = {}
-    for _, byte in ipairs(TEMPORARY_KEY_BYTES) do
-        characters[#characters + 1] = string.char(byte)
-    end
-    return table.concat(characters)
-end
-
-local function temporaryLabelIsActive()
-    local ok, utc = pcall(function() return os.date("!*t") end)
-    if not ok or type(utc) ~= "table" then return false end
-    return utc.year < 2027
-        or (utc.year == 2027 and utc.month == 1 and utc.day <= 1)
-end
-
-local TEMPORARY_ACCESS_ACTIVE = temporaryLabelIsActive()
-local SAVED_KEY = TEMPORARY_ACCESS_ACTIVE and nil or loadSavedKey()
-if SAVED_KEY == TEMPORARY_INPUT_LABEL then SAVED_KEY = nil end
-
-local SHOW_TEMPORARY_LABEL = TEMPORARY_ACCESS_ACTIVE
+local SAVED_KEY = loadSavedKey()
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -123,37 +103,6 @@ cardStroke.Transparency = 0.12
 cardStroke.Thickness = 1
 cardStroke.Parent = card
 
-local cardScale = Instance.new("UIScale")
-cardScale.Name = "ResponsiveScale"
-cardScale.Parent = card
-
-local BASE_CARD_WIDTH = 440
-local BASE_CARD_HEIGHT = 330
-local SCREEN_MARGIN = 24
-
-local function updateCardScale()
-    local camera = workspace.CurrentCamera
-    if not camera or not card or not card.Parent then return end
-
-    local viewport = camera.ViewportSize
-    if viewport.X <= 0 or viewport.Y <= 0 then return end
-
-    local widthScale = (viewport.X - SCREEN_MARGIN) / BASE_CARD_WIDTH
-    local heightScale = (viewport.Y - SCREEN_MARGIN) / BASE_CARD_HEIGHT
-    cardScale.Scale = math.min(1, widthScale, heightScale)
-end
-
-local function watchViewport(camera)
-    if not camera then return end
-    updateCardScale()
-    camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateCardScale)
-end
-
-watchViewport(workspace.CurrentCamera)
-workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-    watchViewport(workspace.CurrentCamera)
-end)
-
 local function label(name, text, position, size, textSize, color, font)
     local object = Instance.new("TextLabel")
     object.Name = name
@@ -198,7 +147,7 @@ keyBox.ClearTextOnFocus = false
 keyBox.Font = Enum.Font.Gotham
 keyBox.PlaceholderText = SAVED_KEY and "Saved key loaded — edit if needed" or "Paste your key here"
 keyBox.PlaceholderColor3 = COLORS.muted
-keyBox.Text = SAVED_KEY or (SHOW_TEMPORARY_LABEL and TEMPORARY_INPUT_LABEL or "")
+keyBox.Text = SAVED_KEY or ""
 keyBox.TextColor3 = COLORS.text
 keyBox.TextSize = 13
 keyBox.TextXAlignment = Enum.TextXAlignment.Left
@@ -208,21 +157,6 @@ local keyPadding = Instance.new("UIPadding")
 keyPadding.PaddingLeft = UDim.new(0, 12)
 keyPadding.PaddingRight = UDim.new(0, 12)
 keyPadding.Parent = keyBox
-
-if SHOW_TEMPORARY_LABEL then
-    task.spawn(function()
-        while gui and gui.Parent do
-            task.wait(30)
-            if not temporaryLabelIsActive() then
-                if keyBox and keyBox.Parent then
-                    if keyBox.Text == TEMPORARY_INPUT_LABEL then keyBox.Text = "" end
-                    keyBox.PlaceholderText = "Paste your key here"
-                end
-                return
-            end
-        end
-    end)
-end
 
 local keyLinkBox = Instance.new("TextBox")
 keyLinkBox.Name = "KeyLink"
@@ -348,7 +282,7 @@ local function restoreButtons()
     loadingAttempt = false
 end
 
-local function startProtectedScript(rawKey, fromSavedKey, isTemporaryKey)
+local function startProtectedScript(rawKey, fromSavedKey)
     if loadingAttempt then return end
     local key = tostring(rawKey or ""):gsub("%s+", "")
     if key == "" then
@@ -366,7 +300,7 @@ local function startProtectedScript(rawKey, fromSavedKey, isTemporaryKey)
     end
 
     loadingAttempt = true
-    local keySaved = not isTemporaryKey and saveKeyToFolder(key) or false
+    local keySaved = saveKeyToFolder(key)
     env.SCRIPT_KEY = key
     local runToken = tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 1000000)) .. "-" .. tostring(math.random(100000, 999999))
     env.LEXUSHUB_LOADER_RUN_ID = runToken
@@ -378,8 +312,6 @@ local function startProtectedScript(rawKey, fromSavedKey, isTemporaryKey)
         setStatus("Checking your saved key with Jnkie...", COLORS.muted)
     elseif keySaved then
         setStatus("Key saved in the workspace root; submitting to Jnkie...", COLORS.muted)
-    elseif isTemporaryKey then
-        setStatus("Submitting the temporary access key to Jnkie...", COLORS.muted)
     else
         setStatus("Submitting to Jnkie; file storage is unavailable in this executor.", COLORS.muted)
     end
@@ -435,10 +367,5 @@ local function startProtectedScript(rawKey, fromSavedKey, isTemporaryKey)
 end
 
 loadButton.Activated:Connect(function()
-    local isTemporary = TEMPORARY_ACCESS_ACTIVE
-    if isTemporary then
-        startProtectedScript(getTemporaryKey(), false, true)
-    else
-        startProtectedScript(keyBox.Text, false, false)
-    end
+    startProtectedScript(keyBox.Text, false)
 end)
