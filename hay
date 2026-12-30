@@ -1,4 +1,3 @@
-
 local SCRIPT_ID = "2738ac27d59d7ed3a80904109dae309e5d98c5c3038d893e779b0c0cba5c2f89"
 local SDK_URL = "https://jnkie.com/sdk/library.lua"
 local SERVICE_NAME = "Lexushub"
@@ -6,6 +5,9 @@ local JNKIE_IDENTIFIER = "1208626"
 local KEY_PROVIDER = "Lexushub provider"
 local KEY_FILE = "verified_key.txt"
 local LEGACY_KEY_FILE = "LxBuildStorage/verified_key.txt"
+local LOGO_ASSET = "" -- "rbxassetid://..." ; empty draws a letter mark
+local BUY_URL = "https://lexushubb.mysellauth.com/"
+local DISCORD_URL = "https://discord.gg/MU4bm9KEnt"
 
 local function readKeyFile(path)
     if type(readfile) ~= "function" then return nil end
@@ -30,12 +32,23 @@ local function loadSavedKey()
     return nil
 end
 
+local function forgetSavedKey()
+    for _, path in ipairs({ KEY_FILE, LEGACY_KEY_FILE }) do
+        if readKeyFile(path) then
+            local removed = type(delfile) == "function" and pcall(delfile, path)
+            if not removed and type(writefile) == "function" then pcall(writefile, path, "") end
+        end
+    end
+end
+
 local SAVED_KEY = loadSavedKey()
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local TweenService = game:GetService("TweenService")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local LocalPlayer = Players.LocalPlayer
 
 local function getGuiParent()
@@ -58,157 +71,415 @@ local oldGui = GUI_PARENT:FindFirstChild("LexushubJnkKeyLoader")
 if oldGui then oldGui:Destroy() end
 
 local COLORS = {
-    background = Color3.fromRGB(13, 16, 23),
-    panel = Color3.fromRGB(21, 26, 36),
-    panel2 = Color3.fromRGB(29, 36, 48),
-    border = Color3.fromRGB(54, 66, 83),
-    text = Color3.fromRGB(241, 245, 249),
-    muted = Color3.fromRGB(151, 164, 181),
-    accent = Color3.fromRGB(255, 205, 76),
-    accentText = Color3.fromRGB(25, 25, 28),
+    background = Color3.fromRGB(20, 16, 20),
+    field = Color3.fromRGB(24, 19, 24),
+    card = Color3.fromRGB(28, 22, 28),
+    secondary = Color3.fromRGB(42, 36, 43),
+    border = Color3.fromRGB(40, 32, 41),
+    text = Color3.fromRGB(233, 229, 234),
+    muted = Color3.fromRGB(125, 115, 126),
+    accent = Color3.fromRGB(235, 199, 246),
+    accentText = Color3.fromRGB(24, 18, 26),
+    glow = Color3.fromRGB(226, 218, 230),
+    warning = Color3.fromRGB(240, 176, 108),
     error = Color3.fromRGB(255, 111, 111),
     success = Color3.fromRGB(115, 225, 164),
 }
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "LexushubJnkKeyLoader"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 2000000
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = GUI_PARENT
+local GLOW_IMAGE = "rbxassetid://8992230677"
+local ICON_SHEET = "rbxassetid://122605056588923"
+local ICONS = {
+    key = Vector2.new(975, 50),
+    submit = Vector2.new(200, 100),
+    link = Vector2.new(450, 500),
+}
 
-local shade = Instance.new("Frame")
-shade.Name = "Backdrop"
-shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Color3.new(0, 0, 0)
-shade.BackgroundTransparency = 0.42
-shade.BorderSizePixel = 0
-shade.Parent = gui
-
-local card = Instance.new("Frame")
-card.Name = "KeyCard"
-card.AnchorPoint = Vector2.new(0.5, 0.5)
-card.Position = UDim2.fromScale(0.5, 0.5)
-card.Size = UDim2.fromOffset(440, 330)
-card.BackgroundColor3 = COLORS.background
-card.BorderSizePixel = 0
-card.Parent = shade
-local cardCorner = Instance.new("UICorner")
-cardCorner.CornerRadius = UDim.new(0, 14)
-cardCorner.Parent = card
-local cardStroke = Instance.new("UIStroke")
-cardStroke.Color = COLORS.border
-cardStroke.Transparency = 0.12
-cardStroke.Thickness = 1
-cardStroke.Parent = card
-
-local function label(name, text, position, size, textSize, color, font)
-    local object = Instance.new("TextLabel")
-    object.Name = name
-    object.BackgroundTransparency = 1
-    object.Position = position
-    object.Size = size
-    object.Font = font or Enum.Font.Gotham
-    object.Text = text
-    object.TextSize = textSize
-    object.TextColor3 = color
-    object.TextXAlignment = Enum.TextXAlignment.Left
-    object.TextYAlignment = Enum.TextYAlignment.Center
-    object.TextWrapped = true
-    object.Parent = card
+local function new(class, props, parent)
+    local object = Instance.new(class)
+    if object:IsA("GuiObject") then object.BorderSizePixel = 0 end
+    for property, value in pairs(props) do object[property] = value end
+    object.Parent = parent
     return object
 end
 
-local title = label("Title", "LEXUSHUB  /  KEY ACCESS", UDim2.fromOffset(22, 18), UDim2.new(1, -74, 0, 27), 17, COLORS.text, Enum.Font.GothamBold)
-local subtitle = label("Subtitle", "Enter your Jnkie key to load the protected script.", UDim2.fromOffset(22, 49), UDim2.new(1, -44, 0, 25), 11, COLORS.muted)
+local function corner(parent, radius)
+    return new("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, parent)
+end
 
-local closeButton = Instance.new("TextButton")
-closeButton.Name = "Close"
-closeButton.Position = UDim2.new(1, -48, 0, 16)
-closeButton.Size = UDim2.fromOffset(30, 30)
-closeButton.BackgroundColor3 = COLORS.panel2
-closeButton.BorderSizePixel = 0
-closeButton.Text = "×"
-closeButton.TextColor3 = COLORS.text
-closeButton.TextSize = 20
-closeButton.Font = Enum.Font.Gotham
-closeButton.Parent = card
-Instance.new("UICorner", closeButton).CornerRadius = UDim.new(0, 8)
-closeButton.Activated:Connect(function() gui:Destroy() end)
+local function stroke(parent, color, transparency)
+    return new("UIStroke", {
+        Color = color or COLORS.border,
+        Transparency = transparency or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, parent)
+end
 
-local keyBox = Instance.new("TextBox")
-keyBox.Name = "KeyInput"
-keyBox.Position = UDim2.fromOffset(22, 88)
-keyBox.Size = UDim2.new(1, -44, 0, 44)
-keyBox.BackgroundColor3 = COLORS.panel
-keyBox.BorderSizePixel = 0
-keyBox.ClearTextOnFocus = false
-keyBox.Font = Enum.Font.Gotham
-keyBox.PlaceholderText = SAVED_KEY and "Saved key loaded — edit if needed" or "Paste your key here"
-keyBox.PlaceholderColor3 = COLORS.muted
-keyBox.Text = SAVED_KEY or ""
-keyBox.TextColor3 = COLORS.text
-keyBox.TextSize = 13
-keyBox.TextXAlignment = Enum.TextXAlignment.Left
-keyBox.Parent = card
-Instance.new("UICorner", keyBox).CornerRadius = UDim.new(0, 8)
-local keyPadding = Instance.new("UIPadding")
-keyPadding.PaddingLeft = UDim.new(0, 12)
-keyPadding.PaddingRight = UDim.new(0, 12)
-keyPadding.Parent = keyBox
+local function label(parent, text, x, y, w, h, textSize, color, font)
+    return new("TextLabel", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        Text = text,
+        TextSize = textSize,
+        TextColor3 = color or COLORS.muted,
+        Font = font or Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, parent)
+end
 
-local keyLinkBox = Instance.new("TextBox")
-keyLinkBox.Name = "KeyLink"
-keyLinkBox.Position = UDim2.fromOffset(22, 141)
-keyLinkBox.Size = UDim2.new(1, -44, 0, 34)
-keyLinkBox.BackgroundColor3 = COLORS.panel
-keyLinkBox.BorderSizePixel = 0
-keyLinkBox.ClearTextOnFocus = false
-keyLinkBox.Font = Enum.Font.Gotham
-keyLinkBox.PlaceholderText = "Your Get Key link will appear here"
-keyLinkBox.PlaceholderColor3 = COLORS.muted
-keyLinkBox.Text = ""
-keyLinkBox.TextColor3 = COLORS.muted
-keyLinkBox.TextSize = 10
-keyLinkBox.TextXAlignment = Enum.TextXAlignment.Left
-keyLinkBox.TextTruncate = Enum.TextTruncate.AtEnd
-keyLinkBox.Parent = card
-Instance.new("UICorner", keyLinkBox).CornerRadius = UDim.new(0, 8)
-local linkPadding = Instance.new("UIPadding")
-linkPadding.PaddingLeft = UDim.new(0, 10)
-linkPadding.PaddingRight = UDim.new(0, 10)
-linkPadding.Parent = keyLinkBox
+local function icon(parent, x, y, spriteOffset, color)
+    local holder = new("Frame", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(16, 16),
+    }, parent)
+    new("ImageLabel", {
+        BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromScale(2, 2),
+        ZIndex = 0,
+        Image = GLOW_IMAGE,
+        ImageColor3 = color,
+        ImageTransparency = 0.9,
+    }, holder)
+    new("ImageLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Image = ICON_SHEET,
+        ImageColor3 = color,
+        ImageRectOffset = spriteOffset,
+        ImageRectSize = Vector2.new(24, 24),
+    }, holder)
+end
 
-local status = label("Status", "Ready. Get a key, then paste it above.", UDim2.fromOffset(22, 184), UDim2.new(1, -44, 0, 36), 11, COLORS.muted)
-status.TextYAlignment = Enum.TextYAlignment.Top
+local function hover(button, property, idle, over)
+    local info = TweenInfo.new(0.12)
+    button.MouseEnter:Connect(function()
+        TweenService:Create(button, info, { [property] = over }):Play()
+    end)
+    button.MouseLeave:Connect(function()
+        TweenService:Create(button, info, { [property] = idle }):Play()
+    end)
+end
 
-local function makeButton(name, text, position, size, primary)
-    local button = Instance.new("TextButton")
-    button.Name = name
-    button.Position = position
-    button.Size = size
-    button.BackgroundColor3 = primary and COLORS.accent or COLORS.panel2
-    button.BorderSizePixel = 0
-    button.AutoButtonColor = true
-    button.Text = text
-    button.TextColor3 = primary and COLORS.accentText or COLORS.text
-    button.TextSize = 12
-    button.Font = Enum.Font.GothamBold
-    button.TextWrapped = true
-    button.Parent = card
-    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+
+local gui = new("ScreenGui", {
+    Name = "LexushubJnkKeyLoader",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    DisplayOrder = 2000000,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, GUI_PARENT)
+
+local root = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(600, 340),
+    BackgroundTransparency = 1,
+}, gui)
+local uiScale = new("UIScale", {}, root)
+
+new("ImageLabel", {
+    BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(-25, -25),
+    Size = UDim2.new(1, 50, 1, 50),
+    ZIndex = 0,
+    Image = "rbxassetid://6014261993",
+    ImageColor3 = Color3.new(0, 0, 0),
+    ImageTransparency = 0.6,
+    ScaleType = Enum.ScaleType.Slice,
+    SliceCenter = Rect.new(49, 49, 450, 450),
+}, root)
+
+local canvas = new("CanvasGroup", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = COLORS.background,
+}, root)
+corner(canvas, 10)
+
+local function glow(x, y, w, h, transparency, rotation)
+    local image = new("ImageLabel", {
+        BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        Image = GLOW_IMAGE,
+        ImageColor3 = COLORS.glow,
+        ImageTransparency = transparency,
+    }, canvas)
+    new("UIGradient", {
+        Color = ColorSequence.new(Color3.new(1, 1, 1), COLORS.accent),
+        Rotation = rotation,
+    }, image)
+end
+
+glow(300, 348, 500, 180, 0.86, 270)
+glow(-10, 330, 130, 60, 0.75, 90)
+glow(586, 10, 520, 240, 0.92, 90)
+glow(6, -6, 90, 180, 0.78, 90)
+
+local left = new("Frame", {
+    Size = UDim2.fromOffset(356, 340),
+    BackgroundTransparency = 1,
+    ZIndex = 2,
+}, canvas)
+
+new("Frame", {
+    Position = UDim2.fromOffset(356, 28),
+    Size = UDim2.new(0, 1, 1, -56),
+    BackgroundColor3 = COLORS.border,
+    ZIndex = 2,
+}, canvas)
+
+local right = new("Frame", {
+    Position = UDim2.fromOffset(357, 0),
+    Size = UDim2.fromOffset(244, 340),
+    BackgroundTransparency = 1,
+    ZIndex = 2,
+}, canvas)
+
+
+local dragBar = new("Frame", {
+    Size = UDim2.fromOffset(356, 86),
+    BackgroundTransparency = 1,
+    Active = true,
+}, left)
+
+if LOGO_ASSET ~= "" then
+    new("ImageLabel", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(28, 26),
+        Size = UDim2.fromOffset(44, 40),
+        Image = LOGO_ASSET,
+        ImageColor3 = COLORS.accent,
+        ScaleType = Enum.ScaleType.Fit,
+    }, dragBar)
+else
+    local mark = label(dragBar, "L", 28, 26, 44, 40, 30, COLORS.accent, Enum.Font.GothamBlack)
+    mark.TextXAlignment = Enum.TextXAlignment.Center
+end
+
+label(dragBar, "Lexushub", 82, 28, 200, 24, 22, COLORS.text, Enum.Font.GothamBold)
+label(dragBar, "Key system", 82, 52, 200, 14, 12)
+label(left, "License key", 28, 100, 200, 14, 11)
+
+local field = new("Frame", {
+    Position = UDim2.fromOffset(28, 120),
+    Size = UDim2.fromOffset(300, 40),
+    BackgroundColor3 = COLORS.field,
+}, left)
+corner(field)
+stroke(field)
+icon(field, 13, 12, ICONS.key, COLORS.muted)
+
+local keyBox = new("TextBox", {
+    Name = "KeyInput",
+    Position = UDim2.fromOffset(40, 0),
+    Size = UDim2.new(1, -52, 1, 0),
+    BackgroundTransparency = 1,
+    ClearTextOnFocus = false,
+    ClipsDescendants = true,
+    Font = Enum.Font.Gotham,
+    PlaceholderText = "Paste your key here",
+    PlaceholderColor3 = COLORS.muted,
+    Text = SAVED_KEY or "",
+    TextColor3 = COLORS.text,
+    TextSize = 13,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, field)
+
+local function actionButton(text, x, background, foreground, borderColor, spriteOffset)
+    local button = new("TextButton", {
+        Position = UDim2.fromOffset(x, 176),
+        Size = UDim2.fromOffset(144, 38),
+        BackgroundColor3 = background,
+        AutoButtonColor = false,
+        Text = text,
+        TextColor3 = foreground,
+        TextSize = 13,
+        Font = Enum.Font.GothamMedium,
+    }, left)
+    corner(button)
+    stroke(button, borderColor, borderColor == COLORS.accent and 0.4 or 0)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 24) }, button)
+    icon(button, -12, 11, spriteOffset, foreground)
     return button
 end
 
-local getKeyButton = makeButton("GetKey", "Get Key Link", UDim2.fromOffset(22, 232), UDim2.new(0.5, -27, 0, 40), false)
-local loadButton = makeButton("LoadScript", "Load Script With Key", UDim2.new(0.5, 5, 0, 232), UDim2.new(0.5, -27, 0, 40), true)
-label("Footer", "Authentication is handled once by Jnkie's protected loader.", UDim2.fromOffset(22, 286), UDim2.new(1, -44, 0, 22), 9, COLORS.muted)
+local loadButton = actionButton("Submit", 28, COLORS.accent, COLORS.accentText, COLORS.accent, ICONS.submit)
+loadButton.BackgroundTransparency = 0.12
+hover(loadButton, "BackgroundTransparency", 0.12, 0)
+
+local getKeyButton = actionButton("Get a key", 184, COLORS.secondary, COLORS.text, COLORS.border, ICONS.link)
+hover(getKeyButton, "BackgroundColor3", COLORS.secondary, Color3.fromRGB(52, 45, 54))
+
+local buyButton = actionButton("Buy key", 28, COLORS.card, COLORS.accent, COLORS.accent, ICONS.key)
+buyButton.Position = UDim2.fromOffset(28, 222)
+hover(buyButton, "BackgroundColor3", COLORS.card, COLORS.secondary)
+
+local discordButton = actionButton("Discord", 184, COLORS.secondary, COLORS.text, COLORS.border, ICONS.link)
+discordButton.Position = UDim2.fromOffset(184, 222)
+hover(discordButton, "BackgroundColor3", COLORS.secondary, Color3.fromRGB(52, 45, 54))
+
+local status = label(left, "Ready. Get a key, then paste it above.", 28, 266, 300, 34, 11)
+status.TextWrapped = true
+status.TextYAlignment = Enum.TextYAlignment.Top
+
+local canSave = type(writefile) == "function"
+label(left, canSave and "Your key is saved, you only enter it once" or "This executor cannot save your key", 28, 306, 300, 14, 11)
+
+
+label(right, "Detected game", 28, 30, 184, 14, 11)
+
+local gameCard = new("Frame", {
+    Position = UDim2.fromOffset(28, 50),
+    Size = UDim2.fromOffset(188, 60),
+    BackgroundColor3 = COLORS.card,
+}, right)
+corner(gameCard)
+stroke(gameCard)
+
+local gameIcon = new("ImageLabel", {
+    Position = UDim2.fromOffset(11, 11),
+    Size = UDim2.fromOffset(38, 38),
+    BackgroundColor3 = COLORS.field,
+    Image = "rbxthumb://type=GameIcon&id=" .. tostring(game.GameId) .. "&w=150&h=150",
+}, gameCard)
+corner(gameIcon, 7)
+stroke(gameIcon)
+
+local gameName = label(gameCard, "Loading...", 58, 15, 122, 14, 12, COLORS.text)
+label(gameCard, "Place " .. tostring(game.PlaceId), 58, 32, 122, 13, 11)
+
+task.spawn(function()
+    local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, game.PlaceId)
+    gameName.Text = (ok and info and info.Name) or "Unknown game"
+end)
+
+local executorName = "Unknown"
+if type(identifyexecutor) == "function" then
+    local ok, name = pcall(identifyexecutor)
+    if ok and name then executorName = tostring(name) end
+end
+
+local function infoRow(title, value, y, color)
+    label(right, title, 28, y, 90, 14, 11)
+    local object = label(right, value, 120, y, 96, 14, 11, color)
+    object.TextXAlignment = Enum.TextXAlignment.Right
+    return object
+end
+
+infoRow("Executor", executorName, 126, COLORS.text)
+local stateValue = infoRow("Status", "Key required", 148, COLORS.warning)
+
+new("Frame", {
+    Position = UDim2.fromOffset(28, 176),
+    Size = UDim2.fromOffset(188, 1),
+    BackgroundColor3 = COLORS.border,
+}, right)
+
+local function cardButton(y, title, spriteOffset)
+    local button = new("TextButton", {
+        Position = UDim2.fromOffset(28, y),
+        Size = UDim2.fromOffset(188, 48),
+        BackgroundColor3 = COLORS.card,
+        AutoButtonColor = false,
+        Text = "",
+    }, right)
+    corner(button)
+    stroke(button)
+    icon(button, 13, 16, spriteOffset, COLORS.accent)
+    label(button, title, 40, 10, 120, 14, 12, COLORS.text)
+    hover(button, "BackgroundColor3", COLORS.card, COLORS.secondary)
+    return button
+end
+
+local linkCard = cardButton(190, "Key link", ICONS.link)
+
+local keyLinkBox = new("TextBox", {
+    Name = "KeyLink",
+    Position = UDim2.fromOffset(40, 25),
+    Size = UDim2.fromOffset(140, 13),
+    BackgroundTransparency = 1,
+    ClearTextOnFocus = false,
+    TextEditable = false,
+    ClipsDescendants = true,
+    Font = Enum.Font.Gotham,
+    PlaceholderText = "Press Get a key first",
+    PlaceholderColor3 = COLORS.muted,
+    Text = "",
+    TextColor3 = COLORS.muted,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+}, linkCard)
+
+local forgetCard = cardButton(246, "Saved key", ICONS.key)
+local savedHint = label(forgetCard, SAVED_KEY and "Tap to forget it" or "None stored", 40, 25, 132, 13, 11)
+
+local closeButton = new("TextButton", {
+    Position = UDim2.new(1, -30, 0, 8),
+    Size = UDim2.fromOffset(22, 22),
+    BackgroundTransparency = 1,
+    Text = "×",
+    TextColor3 = COLORS.muted,
+    TextSize = 20,
+    Font = Enum.Font.Gotham,
+    ZIndex = 3,
+}, canvas)
+closeButton.Activated:Connect(function() gui:Destroy() end)
+hover(closeButton, "TextColor3", COLORS.muted, COLORS.text)
+
+
+local connections = {}
+local camera = workspace.CurrentCamera
+
+local function fit()
+    local viewport = camera.ViewportSize
+    uiScale.Scale = math.clamp(math.min(viewport.X * 0.9 / 600, viewport.Y * 0.75 / 340), 0.4, 1)
+end
+fit()
+table.insert(connections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit))
+
+local dragInput, dragStart, startPosition
+dragBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput, dragStart, startPosition = input, input.Position, root.Position
+    end
+end)
+table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+    if not dragInput then return end
+    if input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+        root.Position = UDim2.new(
+            startPosition.X.Scale, startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+        )
+    end
+end))
+table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+    if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragInput = nil
+    end
+end))
+gui.Destroying:Connect(function()
+    for _, connection in ipairs(connections) do connection:Disconnect() end
+end)
+
 
 local function setStatus(text, color)
     if status and status.Parent then
         status.Text = tostring(text or "")
         status.TextColor3 = color or COLORS.muted
+    end
+end
+
+local function setState(text, color)
+    if stateValue and stateValue.Parent then
+        stateValue.Text = text
+        stateValue.TextColor3 = color
     end
 end
 
@@ -231,6 +502,43 @@ local function safeClipboard(text)
     return false
 end
 
+buyButton.Activated:Connect(function()
+    if safeClipboard(BUY_URL) then
+        setStatus("Shop link copied. Paste it into your browser.", COLORS.success)
+    else
+        setStatus("Clipboard unavailable. Open " .. BUY_URL .. " in your browser.", COLORS.warning)
+    end
+end)
+
+discordButton.Activated:Connect(function()
+    if safeClipboard(DISCORD_URL) then
+        setStatus("Discord invite copied. Paste it into your browser.", COLORS.success)
+    else
+        setStatus("Clipboard unavailable. Open " .. DISCORD_URL .. " in your browser.", COLORS.warning)
+    end
+end)
+
+linkCard.Activated:Connect(function()
+    if keyLinkBox.Text == "" then
+        setStatus("No link yet. Press Get a key.", COLORS.warning)
+    elseif safeClipboard(keyLinkBox.Text) then
+        setStatus("Key link copied.", COLORS.success)
+    else
+        setStatus("Clipboard unavailable. Select the link and copy it by hand.", COLORS.warning)
+    end
+end)
+
+forgetCard.Activated:Connect(function()
+    forgetSavedKey()
+    keyBox.Text = ""
+    savedHint.Text = "None stored"
+    setStatus("Saved key removed.", COLORS.muted)
+end)
+
+if SAVED_KEY then
+    setStatus("Saved key loaded. Press Submit.", COLORS.muted)
+end
+
 local sdkOk, Junkie = pcall(function()
     local httpGet = game.HttpGet
     if type(loadstring) ~= "function" or type(httpGet) ~= "function" then
@@ -240,6 +548,7 @@ local sdkOk, Junkie = pcall(function()
 end)
 if not sdkOk or type(Junkie) ~= "table" then
     setStatus("Could not initialize Jnkie SDK: " .. tostring(Junkie), COLORS.error)
+    setState("SDK failed", COLORS.error)
     getKeyButton.Active = false
     loadButton.Active = false
     return
@@ -257,7 +566,7 @@ getKeyButton.Activated:Connect(function()
     task.spawn(function()
         local callOk, link, err = pcall(Junkie.get_key_link)
         getKeyButton.Active = true
-        getKeyButton.Text = "Get Key Link"
+        getKeyButton.Text = "Get a key"
         if not callOk then
             setStatus("Could not request a link: " .. tostring(link), COLORS.error)
             return
@@ -268,7 +577,7 @@ getKeyButton.Activated:Connect(function()
         end
         keyLinkBox.Text = link
         local copied = safeClipboard(link)
-        setStatus(copied and "Key link copied. Open it, complete the key steps, then paste your key above." or "Key link is shown below. Copy it, complete the key steps, then paste your key above.", COLORS.success)
+        setStatus(copied and "Key link copied. Open it, complete the key steps, then paste your key above." or "Key link is on the right. Copy it, complete the key steps, then paste your key above.", COLORS.success)
     end)
 end)
 
@@ -276,7 +585,7 @@ local loadingAttempt = false
 local function restoreButtons()
     if loadButton and loadButton.Parent then
         loadButton.Active = true
-        loadButton.Text = "Load Script With Key"
+        loadButton.Text = "Submit"
     end
     if getKeyButton and getKeyButton.Parent then getKeyButton.Active = true end
     loadingAttempt = false
@@ -301,13 +610,15 @@ local function startProtectedScript(rawKey, fromSavedKey)
 
     loadingAttempt = true
     local keySaved = saveKeyToFolder(key)
+    if keySaved then savedHint.Text = "Tap to forget it" end
     env.SCRIPT_KEY = key
     local runToken = tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 1000000)) .. "-" .. tostring(math.random(100000, 999999))
     env.LEXUSHUB_LOADER_RUN_ID = runToken
     env.LEXUSHUB_PROTECTED_BOOT_RUN_ID = nil
     loadButton.Active = false
-    loadButton.Text = fromSavedKey and "Checking Saved Key..." or "Loading..."
+    loadButton.Text = fromSavedKey and "Checking..." or "Loading..."
     getKeyButton.Active = false
+    setState("Checking", COLORS.accent)
     if fromSavedKey then
         setStatus("Checking your saved key with Jnkie...", COLORS.muted)
     elseif keySaved then
@@ -328,6 +639,7 @@ local function startProtectedScript(rawKey, fromSavedKey)
         local returnedAt
         while gui and gui.Parent and os.clock() - startedAt < 45 do
             if env.LEXUSHUB_PROTECTED_BOOT_RUN_ID == runToken then
+                setState("Accepted", COLORS.success)
                 setStatus("Key accepted. Opening Lexushub...", COLORS.success)
                 task.wait(0.15)
                 if gui and gui.Parent then gui:Destroy() end
@@ -350,6 +662,7 @@ local function startProtectedScript(rawKey, fromSavedKey)
                     else
                         failureMessage = "Jnkie did not start the protected source. The key may be invalid or access may be denied."
                     end
+                    setState(invalidKey and "Invalid key" or "Failed", COLORS.error)
                     setStatus(failureMessage, COLORS.error)
                     notify(invalidKey and "This key is invalid. Replace it and try again." or "Key check failed; no protected script startup was confirmed.")
                     restoreButtons()
@@ -359,6 +672,7 @@ local function startProtectedScript(rawKey, fromSavedKey)
             task.wait(0.1)
         end
         if gui and gui.Parent and loadingAttempt then
+            setState("Timed out", COLORS.error)
             setStatus("Timed out waiting for Jnkie to start the protected source. You can retry.", COLORS.error)
             notify("Key check timed out; no successful script startup was confirmed.")
             restoreButtons()
