@@ -94,6 +94,9 @@ local ICONS = {
     link = Vector2.new(450, 500),
 }
 
+local WIDTH, MAIN_HEIGHT, FOOTER_HEIGHT = 600, 316, 72
+local HEIGHT = MAIN_HEIGHT + FOOTER_HEIGHT
+
 local function new(class, props, parent)
     local object = Instance.new(class)
     if object:IsA("GuiObject") then object.BorderSizePixel = 0 end
@@ -176,7 +179,7 @@ local gui = new("ScreenGui", {
 local root = new("Frame", {
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(600, 340),
+    Size = UDim2.fromOffset(WIDTH, HEIGHT),
     BackgroundTransparency = 1,
 }, gui)
 local uiScale = new("UIScale", {}, root)
@@ -215,27 +218,27 @@ local function glow(x, y, w, h, transparency, rotation)
     }, image)
 end
 
-glow(300, 348, 500, 180, 0.86, 270)
-glow(-10, 330, 130, 60, 0.75, 90)
+glow(300, HEIGHT + 8, 500, 180, 0.86, 270)
+glow(-10, HEIGHT - 10, 130, 60, 0.75, 90)
 glow(586, 10, 520, 240, 0.92, 90)
 glow(6, -6, 90, 180, 0.78, 90)
 
 local left = new("Frame", {
-    Size = UDim2.fromOffset(356, 340),
+    Size = UDim2.fromOffset(356, MAIN_HEIGHT),
     BackgroundTransparency = 1,
     ZIndex = 2,
 }, canvas)
 
 new("Frame", {
     Position = UDim2.fromOffset(356, 28),
-    Size = UDim2.new(0, 1, 1, -56),
+    Size = UDim2.fromOffset(1, MAIN_HEIGHT - 56),
     BackgroundColor3 = COLORS.border,
     ZIndex = 2,
 }, canvas)
 
 local right = new("Frame", {
     Position = UDim2.fromOffset(357, 0),
-    Size = UDim2.fromOffset(244, 340),
+    Size = UDim2.fromOffset(244, MAIN_HEIGHT),
     BackgroundTransparency = 1,
     ZIndex = 2,
 }, canvas)
@@ -312,23 +315,15 @@ local loadButton = actionButton("Submit", 28, COLORS.accent, COLORS.accentText, 
 loadButton.BackgroundTransparency = 0.12
 hover(loadButton, "BackgroundTransparency", 0.12, 0)
 
-local getKeyButton = actionButton("Get a key", 184, COLORS.secondary, COLORS.text, COLORS.border, ICONS.link)
+local getKeyButton = actionButton("Get free key", 184, COLORS.secondary, COLORS.text, COLORS.border, ICONS.link)
 hover(getKeyButton, "BackgroundColor3", COLORS.secondary, Color3.fromRGB(52, 45, 54))
 
-local buyButton = actionButton("Buy key", 28, COLORS.card, COLORS.accent, COLORS.accent, ICONS.key)
-buyButton.Position = UDim2.fromOffset(28, 222)
-hover(buyButton, "BackgroundColor3", COLORS.card, COLORS.secondary)
-
-local discordButton = actionButton("Discord", 184, COLORS.secondary, COLORS.text, COLORS.border, ICONS.link)
-discordButton.Position = UDim2.fromOffset(184, 222)
-hover(discordButton, "BackgroundColor3", COLORS.secondary, Color3.fromRGB(52, 45, 54))
-
-local status = label(left, "Ready. Get a key, then paste it above.", 28, 266, 300, 34, 11)
+local status = label(left, "Ready. Press Get free key, then paste your key above.", 28, 230, 300, 44, 11)
 status.TextWrapped = true
 status.TextYAlignment = Enum.TextYAlignment.Top
 
 local canSave = type(writefile) == "function"
-label(left, canSave and "Your key is saved, you only enter it once" or "This executor cannot save your key", 28, 306, 300, 14, 11)
+label(left, canSave and "Your key is saved, you only enter it once" or "This executor cannot save your key", 28, 280, 300, 14, 11)
 
 
 label(right, "Detected game", 28, 30, 184, 14, 11)
@@ -380,23 +375,23 @@ new("Frame", {
     BackgroundColor3 = COLORS.border,
 }, right)
 
-local function cardButton(y, title, spriteOffset)
+local function cardButton(parent, x, y, width, title, spriteOffset)
     local button = new("TextButton", {
-        Position = UDim2.fromOffset(28, y),
-        Size = UDim2.fromOffset(188, 48),
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(width, 48),
         BackgroundColor3 = COLORS.card,
         AutoButtonColor = false,
         Text = "",
-    }, right)
+    }, parent)
     corner(button)
     stroke(button)
     icon(button, 13, 16, spriteOffset, COLORS.accent)
-    label(button, title, 40, 10, 120, 14, 12, COLORS.text)
+    label(button, title, 40, 10, width - 48, 14, 12, COLORS.text)
     hover(button, "BackgroundColor3", COLORS.card, COLORS.secondary)
     return button
 end
 
-local linkCard = cardButton(190, "Key link", ICONS.link)
+local linkCard = cardButton(right, 28, 190, 188, "Key link", ICONS.link)
 
 local keyLinkBox = new("TextBox", {
     Name = "KeyLink",
@@ -407,7 +402,7 @@ local keyLinkBox = new("TextBox", {
     TextEditable = false,
     ClipsDescendants = true,
     Font = Enum.Font.Gotham,
-    PlaceholderText = "Press Get a key first",
+    PlaceholderText = "Press Get free key",
     PlaceholderColor3 = COLORS.muted,
     Text = "",
     TextColor3 = COLORS.muted,
@@ -416,8 +411,32 @@ local keyLinkBox = new("TextBox", {
     TextTruncate = Enum.TextTruncate.AtEnd,
 }, linkCard)
 
-local forgetCard = cardButton(246, "Saved key", ICONS.key)
+local forgetCard = cardButton(right, 28, 246, 188, "Saved key", ICONS.key)
 local savedHint = label(forgetCard, SAVED_KEY and "Tap to forget it" or "None stored", 40, 25, 132, 13, 11)
+
+
+
+local footer = new("Frame", {
+    Position = UDim2.fromOffset(0, MAIN_HEIGHT),
+    Size = UDim2.fromOffset(WIDTH, FOOTER_HEIGHT),
+    BackgroundColor3 = COLORS.field,
+    BackgroundTransparency = 0.35,
+    ZIndex = 2,
+}, canvas)
+new("Frame", {
+    Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = COLORS.border,
+}, footer)
+
+label(footer, "Optional", 28, 20, 170, 16, 13, COLORS.text, Enum.Font.GothamBold)
+label(footer, "Not needed for a free key", 28, 39, 176, 14, 11)
+
+local buyButton = cardButton(footer, 212, 12, 176, "Buy a key", ICONS.key)
+label(buyButton, "Paid, no key steps", 40, 25, 130, 13, 11)
+
+local discordButton = cardButton(footer, 396, 12, 176, "Discord", ICONS.link)
+label(discordButton, "Help and updates", 40, 25, 130, 13, 11)
+
 
 local closeButton = new("TextButton", {
     Position = UDim2.new(1, -30, 0, 8),
@@ -438,7 +457,7 @@ local camera = workspace.CurrentCamera
 
 local function fit()
     local viewport = camera.ViewportSize
-    uiScale.Scale = math.clamp(math.min(viewport.X * 0.9 / 600, viewport.Y * 0.75 / 340), 0.4, 1)
+    uiScale.Scale = math.clamp(math.min(viewport.X * 0.9 / WIDTH, viewport.Y * 0.8 / HEIGHT), 0.4, 1)
 end
 fit()
 table.insert(connections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit))
@@ -504,7 +523,7 @@ end
 
 buyButton.Activated:Connect(function()
     if safeClipboard(BUY_URL) then
-        setStatus("Shop link copied. Paste it into your browser.", COLORS.success)
+        setStatus("Shop link copied (paid, optional). Paste it into your browser.", COLORS.success)
     else
         setStatus("Clipboard unavailable. Open " .. BUY_URL .. " in your browser.", COLORS.warning)
     end
@@ -520,7 +539,7 @@ end)
 
 linkCard.Activated:Connect(function()
     if keyLinkBox.Text == "" then
-        setStatus("No link yet. Press Get a key.", COLORS.warning)
+        setStatus("No link yet. Press Get free key.", COLORS.warning)
     elseif safeClipboard(keyLinkBox.Text) then
         setStatus("Key link copied.", COLORS.success)
     else
@@ -566,7 +585,7 @@ getKeyButton.Activated:Connect(function()
     task.spawn(function()
         local callOk, link, err = pcall(Junkie.get_key_link)
         getKeyButton.Active = true
-        getKeyButton.Text = "Get a key"
+        getKeyButton.Text = "Get free key"
         if not callOk then
             setStatus("Could not request a link: " .. tostring(link), COLORS.error)
             return
