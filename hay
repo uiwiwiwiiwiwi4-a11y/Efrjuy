@@ -5,7 +5,7 @@ local JNKIE_IDENTIFIER = "1208626"
 local KEY_PROVIDER = "Lexushub provider"
 local KEY_FILE = "verified_key.txt"
 local LEGACY_KEY_FILE = "LxBuildStorage/verified_key.txt"
-local LOGO_ASSET = "" -- "rbxassetid://..." ; empty draws a letter mark
+local LOGO_ASSET = "rbxassetid://108846788965924"
 local BUY_URL = "https://lexushubb.mysellauth.com/"
 local DISCORD_URL = "https://discord.gg/MU4bm9KEnt"
 
