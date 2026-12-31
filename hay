@@ -528,22 +528,32 @@ end
 
 
 do
+    local ROBUX_LABEL_Y = 312
+    local SHOP_MAIN_HEIGHT = 548
+    local SHOP_HEIGHT = SHOP_MAIN_HEIGHT + FOOTER_HEIGHT
+
+    local ROBUX_NOTE = "\nContact via • Discord"
     local PLANS = {
-        { title = "Lifetime", note = "Lifetime access to Lexushub.", price = "$5", url = LIFETIME_URL },
-        { title = "Premium/PRO", note = "Premium/PRO access to Lexushub.", price = "$10", url = PRO_URL },
+        { title = "Lifetime", note = "Lifetime access to Lexushub.", price = "$5", url = LIFETIME_URL, column = 1, top = 100 },
+        { title = "Premium/PRO", note = "Premium/PRO access to Lexushub.", price = "$10", url = PRO_URL, column = 2, top = 100 },
+        { title = "Lifetime", note = "Lifetime access to Lexushub." .. ROBUX_NOTE, price = "520 Robux", url = DISCORD_URL, column = 1, top = 332, robux = true },
+        { title = "Premium/PRO", note = "Premium/PRO access to Lexushub." .. ROBUX_NOTE, price = "1020 Robux", url = DISCORD_URL, column = 2, top = 332, robux = true },
     }
 
     local shop = new("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(WIDTH, HEIGHT),
+        Size = UDim2.fromOffset(WIDTH, SHOP_HEIGHT),
         BackgroundTransparency = 1,
         Visible = false,
     }, gui)
-    local shopScale = new("UIScale", { Scale = uiScale.Scale }, shop)
-    table.insert(connections, uiScale:GetPropertyChangedSignal("Scale"):Connect(function()
-        shopScale.Scale = uiScale.Scale
-    end))
+    local shopScale = new("UIScale", {}, shop)
+    local function fitShop()
+        local viewport = camera.ViewportSize
+        shopScale.Scale = math.clamp(math.min(viewport.X * 0.9 / WIDTH, viewport.Y * 0.9 / SHOP_HEIGHT), 0.4, 1)
+    end
+    fitShop()
+    table.insert(connections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitShop))
 
     new("ImageLabel", {
         BackgroundTransparency = 1,
@@ -563,8 +573,8 @@ do
     }, shop)
     corner(page, 10)
 
-    glow(300, HEIGHT + 8, 500, 180, 0.86, 270, page)
-    glow(-10, HEIGHT - 10, 130, 60, 0.75, 90, page)
+    glow(300, SHOP_HEIGHT + 8, 500, 180, 0.86, 270, page)
+    glow(-10, SHOP_HEIGHT - 10, 130, 60, 0.75, 90, page)
     glow(586, 10, 520, 240, 0.92, 90, page)
     glow(6, -6, 90, 180, 0.78, 90, page)
 
@@ -586,8 +596,11 @@ do
     label(header, "Choose a plan", 82, 52, 200, 14, 12)
     makeDraggable(header, shop)
 
+    local robuxLabel = label(page, "Pay with Robux", 28, ROBUX_LABEL_Y, 200, 14, 11)
+    robuxLabel.ZIndex = 2
+
     local shopFooter = new("Frame", {
-        Position = UDim2.fromOffset(0, MAIN_HEIGHT),
+        Position = UDim2.fromOffset(0, SHOP_MAIN_HEIGHT),
         Size = UDim2.fromOffset(WIDTH, FOOTER_HEIGHT),
         BackgroundColor3 = COLORS.field,
         BackgroundTransparency = 0.35,
@@ -612,11 +625,12 @@ do
         TextXAlignment = Enum.TextXAlignment.Left,
     }, shopFooter)
 
-    for index, plan in ipairs(PLANS) do
-        local x = 28 + (index - 1) * 280
+    for _, plan in ipairs(PLANS) do
+        local x = 28 + (plan.column - 1) * 280
+        local tagWidth = plan.robux and 80 or 52
 
         local card = new("Frame", {
-            Position = UDim2.fromOffset(x, 100),
+            Position = UDim2.fromOffset(x, plan.top),
             Size = UDim2.fromOffset(264, 148),
             BackgroundColor3 = COLORS.card,
             ZIndex = 2,
@@ -624,7 +638,7 @@ do
         corner(card)
         stroke(card)
         icon(card, 18, 18, ICONS.key, COLORS.accent)
-        local tag = label(card, plan.price, 194, 16, 52, 22, 12, COLORS.accentText, Enum.Font.GothamBold)
+        local tag = label(card, plan.price, 246 - tagWidth, 16, tagWidth, 22, 12, COLORS.accentText, Enum.Font.GothamBold)
         tag.BackgroundColor3 = COLORS.accent
         tag.BackgroundTransparency = 0
         tag.TextXAlignment = Enum.TextXAlignment.Center
@@ -635,12 +649,12 @@ do
         note.TextYAlignment = Enum.TextYAlignment.Top
 
         local buy = new("TextButton", {
-            Position = UDim2.fromOffset(x, 260),
+            Position = UDim2.fromOffset(x, plan.top + 160),
             Size = UDim2.fromOffset(264, 38),
             BackgroundColor3 = COLORS.accent,
             BackgroundTransparency = 0.12,
             AutoButtonColor = false,
-            Text = "Buy " .. plan.title,
+            Text = plan.robux and "Contact via Discord" or ("Buy " .. plan.title),
             TextColor3 = COLORS.accentText,
             TextSize = 13,
             Font = Enum.Font.GothamMedium,
@@ -653,7 +667,9 @@ do
         buy.Activated:Connect(function()
             productLinkBox.Text = plan.url
             if safeClipboard(plan.url) then
-                shopStatus.Text = plan.title .. " link copied. Paste it into your browser."
+                shopStatus.Text = plan.robux
+                    and ("Discord invite copied. Ask there for " .. plan.title .. " (" .. plan.price .. ").")
+                    or (plan.title .. " link copied. Paste it into your browser.")
                 shopStatus.TextColor3 = COLORS.success
             else
                 shopStatus.Text = "Clipboard unavailable. Select the link below and copy it."
@@ -680,8 +696,14 @@ do
     end)
 
     buyButton.Activated:Connect(function()
-        shop.Position = root.Position
-        shopStatus.Text = "Press Buy to copy the product link."
+        
+        local viewport = camera.ViewportSize
+        local halfHeight = SHOP_HEIGHT * shopScale.Scale / 2
+        local centerY = root.Position.Y.Scale * viewport.Y + root.Position.Y.Offset
+        centerY = math.clamp(centerY, halfHeight, math.max(halfHeight, viewport.Y - halfHeight))
+        shop.Position = UDim2.new(root.Position.X.Scale, root.Position.X.Offset, 0, centerY)
+
+        shopStatus.Text = "Press a button to copy its link."
         shopStatus.TextColor3 = COLORS.muted
         productLinkBox.Text = ""
         root.Visible = false
